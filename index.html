@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🐱🐶 Cat vs Dog Classifier</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header class="header">
+            <h1>🐱 Cat vs Dog 🐶</h1>
+            <p class="subtitle">AI-Powered Image Classifier</p>
+        </header>
+
+        <!-- Input Mode Tabs -->
+        <div class="tabs">
+            <button class="tab-btn active" data-tab="upload">📁 Upload File</button>
+            <button class="tab-btn" data-tab="url">🔗 Image URL</button>
+        </div>
+
+        <!-- Upload Tab -->
+        <div class="tab-content active" id="upload-tab">
+            <div class="upload-zone" id="dropZone">
+                <div class="upload-content">
+                    <div class="upload-icon">📁</div>
+                    <h3>Drop your image here</h3>
+                    <p>or click to browse</p>
+                    <span class="file-types">Supports: JPG, PNG, WEBP</span>
+                </div>
+                <input type="file" id="fileInput" accept="image/*" hidden>
+            </div>
+        </div>
+
+        <!-- URL Tab -->
+        <div class="tab-content" id="url-tab">
+            <div class="url-input-container">
+                <input type="text" id="urlInput" class="url-input" placeholder="Paste image URL here...">
+                <button class="url-btn" id="urlBtn">🔍 Classify</button>
+            </div>
+        </div>
+
+        <!-- Preview Section -->
+        <div class="preview-section" id="previewSection" style="display: none;">
+            <img id="previewImage" src="" alt="Preview">
+            <button class="classify-btn" id="classifyBtn">
+                <span class="btn-text">🔍 Classify Image</span>
+                <span class="btn-loader" style="display: none;"></span>
+            </button>
+        </div>
+
+        <!-- Result Card -->
+        <div class="result-card" id="resultCard" style="display: none;">
+            <div class="result-icon" id="resultIcon">🐱</div>
+            <h2 class="result-label" id="resultLabel">Cat</h2>
+            <div class="confidence-bar">
+                <div class="confidence-fill" id="confidenceFill"></div>
+            </div>
+            <p class="confidence-text" id="confidenceText">95% confidence</p>
+        </div>
+
+        <!-- Footer -->
+        <footer class="footer">
+            <p>Built with TensorFlow & Flask</p>
+        </footer>
+    </div>
+
+    <script>
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const previewSection = document.getElementById('previewSection');
+        const previewImage = document.getElementById('previewImage');
+        const classifyBtn = document.getElementById('classifyBtn');
+        const resultCard = document.getElementById('resultCard');
+        const urlInput = document.getElementById('urlInput');
+        const urlBtn = document.getElementById('urlBtn');
+
+        let selectedFile = null;
+        let currentMode = 'upload';
+
+        // Tab switching
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+                document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+                btn.classList.add('active');
+                const tab = btn.dataset.tab;
+                document.getElementById(tab + '-tab').classList.add('active');
+                currentMode = tab;
+                previewSection.style.display = 'none';
+                resultCard.style.display = 'none';
+            });
+        });
+
+        // Click to upload
+        dropZone.addEventListener('click', () => fileInput.click());
+
+        // Drag and drop
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('dragover');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('dragover');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('dragover');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) handleFile(files[0]);
+        });
+
+        // File input change
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) handleFile(e.target.files[0]);
+        });
+
+        function handleFile(file) {
+            if (!file.type.startsWith('image/')) {
+                alert('Please upload an image file');
+                return;
+            }
+
+            selectedFile = file;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                previewImage.src = e.target.result;
+                previewSection.style.display = 'flex';
+                classifyBtn.style.display = 'flex';
+                resultCard.style.display = 'none';
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // URL button click
+        urlBtn.addEventListener('click', classifyFromUrl);
+        urlInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') classifyFromUrl();
+        });
+
+        async function classifyFromUrl() {
+            const url = urlInput.value.trim();
+            if (!url) {
+                alert('Please enter an image URL');
+                return;
+            }
+
+            urlBtn.disabled = true;
+            urlBtn.textContent = '⏳ Loading...';
+
+            try {
+                const response = await fetch('/predict-url', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ url: url })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    previewImage.src = data.image;
+                    previewSection.style.display = 'flex';
+                    classifyBtn.style.display = 'none';
+                    showResult(data);
+                } else {
+                    alert('Error: ' + data.error);
+                }
+            } catch (error) {
+                alert('Error connecting to server');
+            } finally {
+                urlBtn.disabled = false;
+                urlBtn.textContent = '🔍 Classify';
+            }
+        }
+
+        // Classify button (for file upload)
+        classifyBtn.addEventListener('click', async () => {
+            if (!selectedFile) return;
+
+            const btnText = classifyBtn.querySelector('.btn-text');
+            const btnLoader = classifyBtn.querySelector('.btn-loader');
+            btnText.style.display = 'none';
+            btnLoader.style.display = 'inline-block';
+            classifyBtn.disabled = true;
+
+            const formData = new FormData();
+            formData.append('file', selectedFile);
+
+            try {
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    showResult(data);
+                } else {
+                    alert('Error: ' + data.error);
+                }
+            } catch (error) {
+                alert('Error connecting to server');
+            } finally {
+                btnText.style.display = 'inline';
+                btnLoader.style.display = 'none';
+                classifyBtn.disabled = false;
+            }
+        });
+
+        function showResult(data) {
+            const resultIcon = document.getElementById('resultIcon');
+            const resultLabel = document.getElementById('resultLabel');
+            const confidenceFill = document.getElementById('confidenceFill');
+            const confidenceText = document.getElementById('confidenceText');
+
+            resultIcon.textContent = data.prediction === 'cat' ? '🐱' : '🐶';
+            resultLabel.textContent = data.prediction.charAt(0).toUpperCase() + data.prediction.slice(1);
+            confidenceText.textContent = `${data.confidence}% confidence`;
+
+            resultCard.style.display = 'block';
+            confidenceFill.style.width = '0%';
+            setTimeout(() => {
+                confidenceFill.style.width = `${data.confidence}%`;
+            }, 100);
+        }
+    </script>
+</body>
+
+</html>
